@@ -57,15 +57,9 @@ actor APIService {
 
     // MARK: - Public
 
-    // swiftlint:disable:next large_tuple
-    func fetchBudgetInfo(baseURL: String, apiKey: String) async throws -> (BudgetInfo, String, Int?) {
+    func fetchBudgetInfo(baseURL: String, apiKey: String) async throws -> APIResponse<BudgetInfo> {
         let url = try endpoint(base: baseURL, path: "/v2/user/info")
-        let request = authenticatedRequest(url: url, apiKey: apiKey)
-        let (data, response) = try await session.data(for: request)
-        let statusCode = (response as? HTTPURLResponse)?.statusCode
-        try validate(response)
-        let rawJSON = sanitizedLogBody(from: data)
-        return (try decoder.decode(BudgetInfo.self, from: data), rawJSON, statusCode)
+        return try await getJSON(url, apiKey: apiKey, as: BudgetInfo.self)
     }
 
     /// Resolves the budget of the caller for the calling key. Personal levels are the key
@@ -152,8 +146,7 @@ actor APIService {
         baseURL: String,
         apiKey: String,
         teamId: String
-    // swiftlint:disable:next large_tuple
-    ) async throws -> (TeamInfoDetails, String, Int?) {
+    ) async throws -> APIResponse<TeamInfoDetails> {
         let url = try endpoint(base: baseURL, path: "/team/info")
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw APIError.invalidURL
@@ -163,13 +156,7 @@ actor APIService {
             URLQueryItem(name: "include_members", value: "false")
         ]
         guard let requestURL = components.url else { throw APIError.invalidURL }
-        let request = authenticatedRequest(url: requestURL, apiKey: apiKey)
-        let (data, response) = try await session.data(for: request)
-        let statusCode = (response as? HTTPURLResponse)?.statusCode
-        try validate(response)
-        let rawJSON = sanitizedLogBody(from: data)
-        let team = try decoder.decode(TeamInfoResponse.self, from: data)
-        return (team.teamInfo, rawJSON, statusCode)
+        return try await getJSON(requestURL, apiKey: apiKey, as: TeamInfoResponse.self).map(\.teamInfo)
     }
 
     /// Fetches the caller's own per-team-member budget row (spend + max budget),
@@ -178,16 +165,11 @@ actor APIService {
         baseURL: String,
         apiKey: String,
         teamId: String
-    // swiftlint:disable:next large_tuple
-    ) async throws -> (BudgetInfo, String, Int?) {
+    ) async throws -> APIResponse<BudgetInfo> {
         let url = try endpoint(base: baseURL, path: "/team/\(teamId)/members/me")
-        let request = authenticatedRequest(url: url, apiKey: apiKey)
-        let (data, response) = try await session.data(for: request)
-        let statusCode = (response as? HTTPURLResponse)?.statusCode
-        try validate(response)
-        let rawJSON = sanitizedLogBody(from: data)
-        let member = try decoder.decode(TeamMemberInfoResponse.self, from: data)
-        return (member.toBudgetInfo(now: now()), rawJSON, statusCode)
+        return try await getJSON(url, apiKey: apiKey, as: TeamMemberInfoResponse.self).map {
+            $0.toBudgetInfo(now: now())
+        }
     }
 
     func fetchDailyActivity(
@@ -196,8 +178,7 @@ actor APIService {
         userId: String,
         startDate: Date,
         endDate: Date
-    // swiftlint:disable:next large_tuple
-    ) async throws -> ([DailySpendData], String, Int?) {
+    ) async throws -> APIResponse<[DailySpendData]> {
         let url = try endpoint(base: baseURL, path: "/user/daily/activity")
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw APIError.invalidURL
@@ -215,19 +196,31 @@ actor APIService {
                 URLQueryItem(name: "page_size", value: String(Constants.dailyActivityPageSize))
             ]
             guard let requestURL = components.url else { throw APIError.invalidURL }
-            let request = authenticatedRequest(url: requestURL, apiKey: apiKey)
-            let (data, response) = try await session.data(for: request)
-            statusCode = (response as? HTTPURLResponse)?.statusCode
-            try validate(response)
-            bodies.append(sanitizedLogBody(from: data))
-            let daily = try decoder.decode(DailyActivityResponse.self, from: data)
-            results += daily.results
-            if !daily.hasMore { break }
+            let daily = try await getJSON(requestURL, apiKey: apiKey, as: DailyActivityResponse.self)
+            statusCode = daily.statusCode
+            bodies.append(daily.rawJSON)
+            results += daily.value.results
+            if !daily.value.hasMore { break }
         }
-        return (DailySpendData.combinedByDate(results), bodies.joined(separator: "\n"), statusCode)
+        return APIResponse(
+            value: DailySpendData.combinedByDate(results),
+            rawJSON: bodies.joined(separator: "\n"),
+            statusCode: statusCode
+        )
     }
 
     // MARK: - Helpers
+
+    private func getJSON<T: Decodable>(
+        _ url: URL, apiKey: String, as type: T.Type = T.self
+    ) async throws -> APIResponse<T> {
+        let request = authenticatedRequest(url: url, apiKey: apiKey)
+        let (data, response) = try await session.data(for: request)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode
+        try validate(response)
+        let rawJSON = sanitizedLogBody(from: data)
+        return APIResponse(value: try decoder.decode(type, from: data), rawJSON: rawJSON, statusCode: statusCode)
+    }
 
     private func keyCandidates(_ keyInfo: KeyInfoFetch) -> [BudgetCandidate] {
         guard let details = keyInfo.details else { return [] }
@@ -254,21 +247,22 @@ actor APIService {
         let member = try? memberResult.get()
         let team = try? teamResult.get()
         var memberCandidate: BudgetCandidate?
-        if let (info, json, status) = member,
-           let memberInfo = Self.effectiveMemberBudget(member: info, team: team?.0) {
+        if let member, let memberInfo = Self.effectiveMemberBudget(member: member.value, team: team?.value) {
             memberCandidate = BudgetCandidate(
-                endpoint: memberEndpoint, info: memberInfo, rawJSON: json, statusCode: status
+                endpoint: memberEndpoint, info: memberInfo, rawJSON: member.rawJSON, statusCode: member.statusCode
             )
         }
         var teamCandidate: BudgetCandidate?
-        if let (details, json, status) = team, details.toBudgetInfo().hasBudgetLimit {
+        if let team, team.value.toBudgetInfo().hasBudgetLimit {
             teamCandidate = BudgetCandidate(
-                endpoint: "/team/info", info: details.toBudgetInfo(), rawJSON: json, statusCode: status
+                endpoint: "/team/info", info: team.value.toBudgetInfo(),
+                rawJSON: team.rawJSON, statusCode: team.statusCode
             )
         }
-        let memberSpend = member.map { info, json, status in
+        let memberSpend = member.map { member in
             BudgetCandidate(
-                endpoint: memberEndpoint, info: info.withoutBudgetLimit(), rawJSON: json, statusCode: status
+                endpoint: memberEndpoint, info: member.value.withoutBudgetLimit(),
+                rawJSON: member.rawJSON, statusCode: member.statusCode
             )
         }
         return TeamSources(
@@ -298,8 +292,10 @@ actor APIService {
         baseURL: String, apiKey: String, toleratesTransportErrors: Bool
     ) async throws -> Result<BudgetCandidate, Error> {
         do {
-            let (info, json, status) = try await fetchBudgetInfo(baseURL: baseURL, apiKey: apiKey)
-            return .success(BudgetCandidate(endpoint: "/v2/user/info", info: info, rawJSON: json, statusCode: status))
+            let user = try await fetchBudgetInfo(baseURL: baseURL, apiKey: apiKey)
+            return .success(BudgetCandidate(
+                endpoint: "/v2/user/info", info: user.value, rawJSON: user.rawJSON, statusCode: user.statusCode
+            ))
         } catch let error as APIError {
             return .failure(error)
         } catch let error as DecodingError {
@@ -407,6 +403,19 @@ struct BudgetFetchResult: Sendable {
     let limitSources: String
     let teamBudget: BudgetInfo?
 }
+
+/// A decoded response plus the sanitized raw body and status for the request log.
+struct APIResponse<T> {
+    let value: T
+    let rawJSON: String
+    let statusCode: Int?
+
+    func map<U>(_ transform: (T) throws -> U) rethrows -> APIResponse<U> {
+        APIResponse<U>(value: try transform(value), rawJSON: rawJSON, statusCode: statusCode)
+    }
+}
+
+extension APIResponse: Sendable where T: Sendable {}
 
 /// The /key/info exchange: key details (team attachment, key budget) plus raw body + status
 /// for the request log.
