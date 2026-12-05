@@ -199,12 +199,11 @@ final class BudgetViewModel {
     @ObservationIgnored private var _safeSpendLine: [(date: Date, amount: Double)]?
 
     private static let dailyFmt = DayKeyFormatter.make()
-    private static let refetchGraceDays = 2
     private static let iso8601Display = ISO8601DateFormatter()
 
     init() {
         if dailyActivityEnabled && !devMode.isEnabled {
-            let cached = loadCachedActivity()
+            let cached = DailyActivityCache.load()
             dailyActivity = cached
             spendLogs = cached.compactMap { $0.toSpendLog() }
         }
@@ -509,9 +508,9 @@ final class BudgetViewModel {
         }
         let fmt = Self.dailyFmt
         let today = dailyActivityEndDate(now: Date())
-        let cache = loadCachedActivity(forUser: info.userId)
+        let cache = DailyActivityCache.load(forUser: info.userId)
 
-        let startDate = Self.computeFetchStartDate(today: today, cache: cache)
+        let startDate = DailyActivityCache.fetchStartDate(today: today, cache: cache)
 
         let queryParams: [String: String] = [
             "user_id": info.userId,
@@ -531,9 +530,10 @@ final class BudgetViewModel {
                 )
             }
 
-            let result = mergeAndPersistActivity(
-                cache: cache, fetched: activity.value, startDate: startDate, today: today, userId: info.userId
+            let result = DailyActivityCache.merge(
+                cache: cache, fetched: activity.value, startDate: startDate, today: today
             )
+            DailyActivityCache.save(result, userId: info.userId)
             dailyActivity = result
             spendLogs = result.compactMap { $0.toSpendLog() }
 
@@ -563,90 +563,10 @@ final class BudgetViewModel {
         }
     }
 
-    private static func computeFetchStartDate(today: Date, cache: [DailySpendData]) -> Date {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC") ?? .current
-        let floor = cal.date(byAdding: .day, value: -32, to: today) ?? today
-        guard !cache.isEmpty else { return floor }
-        let lastDateStr = cache.map(\.date).max() ?? ""
-        let cacheMax = dailyFmt.date(from: lastDateStr) ?? floor
-        let grace = cal.date(byAdding: .day, value: -refetchGraceDays, to: cacheMax) ?? cacheMax
-        return max(grace, floor)
-    }
-
-    private func loadCachedActivity(forUser userId: String? = nil) -> [DailySpendData] {
-        let data: Data?
-        do {
-            data = try EncryptedStore.data(forKey: StorageKeys.App.dailyActivityCache)
-        } catch EncryptedStoreError.decryptionFailed,
-                EncryptedStoreError.keyUnavailable {
-            EncryptedStore.remove(forKey: StorageKeys.App.dailyActivityCache)
-            return []
-        } catch {
-            return []
-        }
-        guard let data else { return [] }
-        if let envelope = try? JSONDecoder().decode(CachedActivityEnvelope.self, from: data) {
-            guard let items = envelope.items(forUser: userId) else {
-                EncryptedStore.remove(forKey: StorageKeys.App.dailyActivityCache)
-                return []
-            }
-            return items
-        }
-        EncryptedStore.remove(forKey: StorageKeys.App.dailyActivityCache)
-        return []
-    }
-
-    private func saveCachedActivity(_ items: [DailySpendData], userId: String) {
-        let envelope = CachedActivityEnvelope(userId: userId, items: items)
-        do {
-            let encoded = try JSONEncoder().encode(envelope)
-            try EncryptedStore.set(encoded, forKey: StorageKeys.App.dailyActivityCache)
-        } catch {
-            EncryptedStore.remove(forKey: StorageKeys.App.dailyActivityCache)
-        }
-    }
-
-    private func mergeAndPersistActivity(
-        cache: [DailySpendData],
-        fetched: [DailySpendData],
-        startDate: Date,
-        today: Date,
-        userId: String
-    ) -> [DailySpendData] {
-        var merged: [String: DailySpendData] = [:]
-        for entry in cache where !entry.date.isEmpty { merged[entry.date] = entry }
-        for entry in fetched where !entry.date.isEmpty { merged[entry.date] = entry }
-
-        // API omits days with zero usage; pad missing UTC days in [startDate, today]
-        // so chart and cache stay continuous. Cache/fetched entries take precedence.
-        var utcCal = Calendar(identifier: .gregorian)
-        utcCal.timeZone = TimeZone(identifier: "UTC") ?? .current
-        let fmt = Self.dailyFmt
-        var cursor = utcCal.startOfDay(for: startDate)
-        let end = utcCal.startOfDay(for: today)
-        while cursor <= end {
-            let key = fmt.string(from: cursor)
-            if merged[key] == nil {
-                merged[key] = DailySpendData(date: key, metrics: SpendMetrics(), breakdown: nil)
-            }
-            guard let next = utcCal.date(byAdding: .day, value: 1, to: cursor) else { break }
-            cursor = next
-        }
-
-        let cutoff = utcCal.date(byAdding: .day, value: -62, to: today) ?? today
-        let cutoffStr = fmt.string(from: cutoff)
-        let result = merged.values
-            .filter { $0.date >= cutoffStr }
-            .sorted { $0.date < $1.date }
-        saveCachedActivity(result, userId: userId)
-        return result
-    }
-
     func clearDailyActivityData() {
         spendLogs = []
         dailyActivity = []
-        EncryptedStore.remove(forKey: StorageKeys.App.dailyActivityCache)
+        DailyActivityCache.clear()
     }
 
     private func computePacing(from info: BudgetInfo) {
