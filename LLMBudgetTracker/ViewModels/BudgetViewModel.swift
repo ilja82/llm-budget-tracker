@@ -313,28 +313,23 @@ final class BudgetViewModel {
     }
 
     private func handleRefreshError(_ error: Error) {
-        let statusCode: Int? = {
-            guard let apiErr = error as? APIError,
-                  case .httpError(let code) = apiErr else { return nil }
-            return code
-        }()
         logAPIRequest(
             endpoint: "/v2/user/info",
-            statusCode: statusCode,
+            statusCode: (error as? APIError)?.statusCode,
             responseBody: "",
             errorMessage: error.localizedDescription,
             extractedFields: []
         )
         if let apiError = error as? APIError {
-            switch apiError {
-            case .httpError(let code) where code == 401 || code == 403: appState = .authError
-            case .httpError(429):
+            if apiError.isAuthFailure {
+                appState = .authError
+            } else if apiError.isRateLimited {
                 rateLimitedUntil = Date().addingTimeInterval(5 * 60)
                 appState = .rateLimited
                 errorMessage = rateLimitMessage
                 return
-            case .httpError: appState = .networkError
-            case .invalidURL: appState = .networkError
+            } else {
+                appState = .networkError
             }
         } else if (error as NSError).domain == NSURLErrorDomain {
             // No connectivity → "offline"; route up but request failed → "network".
@@ -356,8 +351,7 @@ final class BudgetViewModel {
         } catch let error as APIError {
             switch error {
             case .invalidURL: return .invalidURL
-            case .httpError(let code) where code == 401 || code == 403: return .authFailed
-            case .httpError: return .serverUnreachable
+            case .httpError: return error.isAuthFailure ? .authFailed : .serverUnreachable
             }
         } catch {
             let nsError = error as NSError
@@ -454,10 +448,8 @@ final class BudgetViewModel {
             } catch is CancellationError {
                 throw CancellationError()
             } catch let error as APIError {
-                if case .httpError(let code) = error {
-                    if code == 429 || (400..<500).contains(code) {
-                        throw error
-                    }
+                if error.isRateLimited || (error.statusCode.map { (400..<500).contains($0) } ?? false) {
+                    throw error
                 }
                 lastError = error
             } catch {
@@ -465,8 +457,7 @@ final class BudgetViewModel {
             }
             if attempt < attempts - 1 {
                 let delay: Duration = {
-                    if let apiErr = lastError as? APIError,
-                       case .httpError(429) = apiErr { return .seconds(30) }
+                    if (lastError as? APIError)?.isRateLimited == true { return .seconds(30) }
                     return .seconds(2)
                 }()
                 try Task.checkCancellation()
@@ -549,9 +540,7 @@ final class BudgetViewModel {
             logAPIRequest(
                 endpoint: "/user/daily/activity",
                 queryParams: queryParams,
-                statusCode: (error as? APIError).flatMap {
-                    if case .httpError(let code) = $0 { return code } else { return nil }
-                },
+                statusCode: (error as? APIError)?.statusCode,
                 responseBody: "",
                 errorMessage: error.localizedDescription,
                 extractedFields: []
