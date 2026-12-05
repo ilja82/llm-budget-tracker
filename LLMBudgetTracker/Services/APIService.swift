@@ -431,6 +431,17 @@ enum APIError: LocalizedError {
     case invalidURL
     case httpError(Int)
 
+    var statusCode: Int? {
+        switch self {
+        case .invalidURL: return nil
+        case .httpError(let code): return code
+        }
+    }
+
+    var isAuthFailure: Bool { statusCode == 401 || statusCode == 403 }
+
+    var isRateLimited: Bool { statusCode == 429 }
+
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "Invalid endpoint URL"
