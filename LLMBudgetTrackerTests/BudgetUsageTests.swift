@@ -158,10 +158,10 @@ final class BudgetUsageTests: XCTestCase {
 
     func testDailyActivityWithoutBudgetConfigurationUsesMockAPI() async throws {
         let api = makeAPI()
-        let (activity, _, _) = try await api.fetchDailyActivity(
+        let activity = try await api.fetchDailyActivity(
             baseURL: "https://no-team-budget.invalid", apiKey: "fixture-key", userId: "fixture-user",
             startDate: Date(timeIntervalSince1970: 0), endDate: Date(timeIntervalSince1970: 86_400)
-        )
+        ).value
 
         XCTAssertEqual(activity.count, 1)
         XCTAssertEqual(activity.first?.metrics.spend, 3.25)

@@ -565,7 +565,7 @@ final class BudgetViewModel {
             "page_size": "1000"
         ]
         do {
-            let (fetched, rawJSON, statusCode) = try await withRetry {
+            let activity = try await withRetry {
                 try await api.fetchDailyActivity(
                     baseURL: endpointURL,
                     apiKey: apiKey,
@@ -576,7 +576,7 @@ final class BudgetViewModel {
             }
 
             let result = mergeAndPersistActivity(
-                cache: cache, fetched: fetched, startDate: startDate, today: today, userId: info.userId
+                cache: cache, fetched: activity.value, startDate: startDate, today: today, userId: info.userId
             )
             dailyActivity = result
             spendLogs = result.compactMap { $0.toSpendLog() }
@@ -584,8 +584,8 @@ final class BudgetViewModel {
             logAPIRequest(
                 endpoint: "/user/daily/activity",
                 queryParams: queryParams,
-                statusCode: statusCode,
-                responseBody: rawJSON,
+                statusCode: activity.statusCode,
+                responseBody: activity.rawJSON,
                 errorMessage: nil,
                 extractedFields: spendLogsFields(spendLogs)
             )

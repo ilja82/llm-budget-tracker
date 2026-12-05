@@ -6,10 +6,13 @@ final class DailyActivityPagingTests: XCTestCase {
         configuration.protocolClasses = [PagedActivityURLProtocol.self]
         let api = APIService(configuration: configuration)
 
-        let (activity, rawJSON, status) = try await api.fetchDailyActivity(
+        let response = try await api.fetchDailyActivity(
             baseURL: "https://paged.invalid", apiKey: "fixture-key", userId: "fixture-user",
             startDate: Date(timeIntervalSince1970: 0), endDate: Date(timeIntervalSince1970: 86_400 * 2)
         )
+        let activity = response.value
+        let rawJSON = response.rawJSON
+        let status = response.statusCode
 
         XCTAssertEqual(status, 200)
         XCTAssertEqual(activity.map(\.date), ["1970-01-03", "1970-01-02"])
@@ -26,10 +29,10 @@ final class DailyActivityPagingTests: XCTestCase {
         configuration.protocolClasses = [PagedActivityURLProtocol.self]
         let api = APIService(configuration: configuration)
 
-        let (activity, _, _) = try await api.fetchDailyActivity(
+        let activity = try await api.fetchDailyActivity(
             baseURL: "https://page-size.invalid", apiKey: "fixture-key", userId: "fixture-user",
             startDate: Date(timeIntervalSince1970: 0), endDate: Date(timeIntervalSince1970: 86_400)
-        )
+        ).value
 
         XCTAssertEqual(activity.first?.metrics.spend, 1)
     }
