@@ -9,7 +9,7 @@ struct UnifiedActivityChartView: View {
 
     private static let dateFmt = DayKeyFormatter.make()
 
-    private static func localMidnight(from ymd: String) -> Date? {
+    private static func barDate(from ymd: String) -> Date? {
         dateFmt.date(from: ymd).flatMap { localMidnight(ofUTCDay: $0) }
     }
 
@@ -118,7 +118,7 @@ struct UnifiedActivityChartView: View {
         viewModel.dailyActivity
             .sorted { $0.date < $1.date }
             .compactMap { entry in
-                guard let date = Self.localMidnight(from: entry.date) else { return nil }
+                guard let date = Self.barDate(from: entry.date) else { return nil }
                 let amount = viewModel.metrics(for: entry, model: modelFilter).spend
                 return SpendPoint(id: entry.date, date: date, amount: amount)
             }
@@ -275,7 +275,7 @@ struct UnifiedActivityChartView: View {
     private var tokenPoints: [TokenPoint] {
         var result: [TokenPoint] = []
         for entry in viewModel.dailyActivity.sorted(by: { $0.date < $1.date }) {
-            guard let date = Self.localMidnight(from: entry.date) else { continue }
+            guard let date = Self.barDate(from: entry.date) else { continue }
             let metrics = viewModel.metrics(for: entry, model: modelFilter)
             result.append(.init(
                 id: "\(entry.date)-prompt", date: date, type: "Prompt", tokens: metrics.promptTokens))
@@ -346,7 +346,7 @@ struct UnifiedActivityChartView: View {
     private var requestPoints: [RequestPoint] {
         var result: [RequestPoint] = []
         for entry in viewModel.dailyActivity.sorted(by: { $0.date < $1.date }) {
-            guard let date = Self.localMidnight(from: entry.date) else { continue }
+            guard let date = Self.barDate(from: entry.date) else { continue }
             let metrics = viewModel.metrics(for: entry, model: modelFilter)
             result.append(.init(
                 id: "\(entry.date)-success", date: date, type: "Success", value: metrics.successfulRequests))
