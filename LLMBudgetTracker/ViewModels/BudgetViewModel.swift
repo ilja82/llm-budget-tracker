@@ -108,7 +108,7 @@ final class BudgetViewModel {
         }
         let spend = info.spend
         let maxBudget = info.maxBudget ?? 0
-        let remaining = max(maxBudget - spend, 0)
+        let remaining = info.hasBudgetLimit ? info.remainingBudget : 0
         let daysRemaining = pacingInfo?.daysRemaining ?? 0
         let projected = pacingInfo?.predictedTotal ?? 0
         return ([
