@@ -30,6 +30,25 @@ final class DailyActivityEndDateTests: XCTestCase {
         XCTAssertEqual(result, ISO8601DateFormatter().date(from: "2026-05-02T00:00:00Z"))
     }
 
+    func testLocalMidnightOfUTCDayEastOfUTC() throws {
+        let berlin = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let result = try XCTUnwrap(localMidnight(ofUTCDay: utcMidnight("2026-05-02"), localTimeZone: berlin))
+        XCTAssertEqual(result, ISO8601DateFormatter().date(from: "2026-05-01T22:00:00Z"))
+    }
+
+    func testLocalMidnightOfUTCDayWestOfUTC() throws {
+        let losAngeles = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let result = try XCTUnwrap(localMidnight(ofUTCDay: utcMidnight("2026-05-02"), localTimeZone: losAngeles))
+        XCTAssertEqual(result, ISO8601DateFormatter().date(from: "2026-05-02T07:00:00Z"))
+    }
+
+    func testLocalMidnightOfUTCDayIgnoresTimeOfDay() throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let late = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-05-02T23:59:00Z"))
+        let result = try XCTUnwrap(localMidnight(ofUTCDay: late, localTimeZone: tokyo))
+        XCTAssertEqual(result, ISO8601DateFormatter().date(from: "2026-05-01T15:00:00Z"))
+    }
+
     private func endDay(_ timestamp: String, zone: String) throws -> Date {
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: timestamp))
         let timeZone = try XCTUnwrap(TimeZone(identifier: zone))
