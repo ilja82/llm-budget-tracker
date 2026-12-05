@@ -7,10 +7,7 @@ enum BudgetPeriod {
         var utcCal = Calendar(identifier: .gregorian)
         utcCal.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         guard let utcStart = utcCal.date(byAdding: .day, value: -days, to: resetAt) else { return nil }
-        let components = utcCal.dateComponents([.year, .month, .day], from: utcStart)
-        var localCal = Calendar(identifier: .gregorian)
-        localCal.timeZone = calendar.timeZone
-        return localCal.date(from: components)
+        return localMidnight(ofUTCDay: utcStart, localTimeZone: calendar.timeZone)
     }
 
     static func safeSpendLine(

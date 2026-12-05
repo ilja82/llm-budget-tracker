@@ -9,16 +9,8 @@ struct UnifiedActivityChartView: View {
 
     private static let dateFmt = DayKeyFormatter.make()
 
-    /// Convert a UTC "yyyy-MM-dd" day key into local midnight so chart bars align
-    /// with `Calendar.current` .day buckets and with `currentPeriodStart` / safe lines.
     private static func localMidnight(from ymd: String) -> Date? {
-        guard let utc = dateFmt.date(from: ymd) else { return nil }
-        var utcCal = Calendar(identifier: .gregorian)
-        utcCal.timeZone = TimeZone(identifier: "UTC") ?? .current
-        let comps = utcCal.dateComponents([.year, .month, .day], from: utc)
-        var localCal = Calendar(identifier: .gregorian)
-        localCal.timeZone = .current
-        return localCal.date(from: comps)
+        dateFmt.date(from: ymd).flatMap { localMidnight(ofUTCDay: $0) }
     }
 
     private var metric: MetricKind {
