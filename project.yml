@@ -60,6 +60,7 @@ targets:
       - path: LLMBudgetTracker/Models/SpendLog.swift
       - path: LLMBudgetTracker/Models/ChartSelection.swift
       - path: LLMBudgetTracker/Models/DailyCostBreakdown.swift
+      - path: LLMBudgetTracker/Models/DailyCostCSV.swift
       - path: LLMBudgetTracker/Models/DailySpendHover.swift
       - path: LLMBudgetTracker/Models/DashboardStats.swift
       - path: LLMBudgetTracker/Models/DashboardFormat.swift
