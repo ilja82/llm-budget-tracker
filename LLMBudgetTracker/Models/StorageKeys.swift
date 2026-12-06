@@ -12,6 +12,11 @@ enum StorageKeys {
         static let linePosition          = "menuBarLinePosition"
     }
 
+    enum Dashboard {
+        static let autosaveName = "Dashboard"
+        static let frameKey = "NSWindow Frame " + autosaveName
+    }
+
     enum DevMode {
         static let isEnabled     = "devMode.isEnabled"
         static let spend         = "devMode.spend"
@@ -47,7 +52,7 @@ enum StorageKeys {
         App.dailyActivityEnabled, App.dailyActivityCache, App.showRemaining, App.linePosition,
         DevMode.isEnabled, DevMode.spend, DevMode.hasMaxBudget, DevMode.maxBudget,
         DevMode.hasReset, DevMode.daysRemaining, DevMode.totalDays, DevMode.unlocked,
-        DevLog.requests,
+        DevLog.requests, Dashboard.frameKey,
         ChartUI.unifiedChartMetric, ChartUI.unifiedChartModel, ChartUI.modelSpendRange,
         Update.lastCheck, Update.latestVersion, Update.latestPublishedAt, Update.dismissedVersion,
         Update.checkEnabled

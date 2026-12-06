@@ -366,7 +366,7 @@ final class BudgetViewModel {
     func resetToInitialState() {
         requestLogger.clear()
         if let bundleID = Bundle.main.bundleIdentifier {
-            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+            DashboardWindowFrame.resetDefaults(domainName: bundleID)
         }
         KeychainService.delete()
         relaunch()

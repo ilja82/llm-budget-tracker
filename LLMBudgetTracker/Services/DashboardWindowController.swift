@@ -24,9 +24,7 @@ final class DashboardWindowController {
         window.title = "Dashboard"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 720, height: 560))
-        window.contentMinSize = NSSize(width: 560, height: 420)
-        window.center()
+        DashboardWindowFrame.configure(window)
         return window
     }
 }
