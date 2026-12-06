@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct DailyCostDetailView: View {
     enum Page: String, CaseIterable, Identifiable {
@@ -18,42 +20,61 @@ struct DailyCostDetailView: View {
     @Environment(BudgetViewModel.self) private var viewModel
     @AppStorage(StorageKeys.ChartUI.modelSpendRange) private var rangeRaw: String = ModelRange.thisMonth.rawValue
     @State private var page: Page = .dailyCosts
+    @State private var exportError: String?
 
     private var range: ModelRange {
         ModelRange(rawValue: rangeRaw) ?? .thisMonth
     }
 
     var body: some View {
+        let now = Date()
+        let selectedRange = range
+        let rows = DailyCostBreakdown.rows(from: viewModel.dailyActivity, range: selectedRange, now: now)
         VStack(spacing: 0) {
-            controls
+            controls(rows: rows, selectedRange: selectedRange)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             Divider()
-            let now = Date()
             switch page {
             case .dailyCosts:
-                DailyCostListView(rows: DailyCostBreakdown.rows(from: viewModel.dailyActivity, range: range, now: now))
+                DailyCostListView(rows: rows)
             case .statistics:
                 DashboardStatsView(
-                    days: DashboardStats.days(viewModel.dailyActivity, range: range, now: now),
-                    summary: DashboardStats.summary(from: viewModel.dailyActivity, range: range, now: now)
+                    days: DashboardStats.days(viewModel.dailyActivity, range: selectedRange, now: now),
+                    summary: DashboardStats.summary(from: viewModel.dailyActivity, range: selectedRange, now: now)
                 )
             }
         }
         .frame(minWidth: 560, minHeight: 420)
+        .alert("CSV export failed", isPresented: Binding(
+            get: { exportError != nil },
+            set: { if !$0 { exportError = nil } }
+        )) {
+            Button("OK", role: .cancel) { exportError = nil }
+        } message: {
+            Text(exportError ?? "")
+        }
     }
 
-    private var controls: some View {
-        HStack(spacing: 12) {
-            Picker("Page", selection: $page) {
-                ForEach(Page.allCases) { option in
-                    Text(option.label).tag(option)
+    private func controls(rows: [DailyCostRow], selectedRange: ModelRange) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Picker("Page", selection: $page) {
+                    ForEach(Page.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+                if page == .dailyCosts {
+                    Button("Export CSV…") {
+                        export(rows: rows, range: selectedRange)
+                    }
+                    .disabled(rows.isEmpty)
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            Spacer()
             Picker("Range", selection: Binding(
                 get: { range },
                 set: { rangeRaw = $0.rawValue }
@@ -64,7 +85,23 @@ struct DailyCostDetailView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .fixedSize()
+        }
+    }
+
+    private func export(rows: [DailyCostRow], range: ModelRange) {
+        let text = DailyCostCSV.text(rows: rows)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = "daily-costs-\(range.rawValue)-\(formatter.string(from: Date())).csv"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            exportError = error.localizedDescription
         }
     }
 }
