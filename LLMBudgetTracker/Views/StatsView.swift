@@ -140,8 +140,8 @@ struct BudgetCard: View {
     }
 
     private var remainingBudget: Double? {
-        guard let maxBudget = info.maxBudget else { return nil }
-        return Swift.max(maxBudget - info.spend, 0)
+        guard info.hasBudgetLimit else { return nil }
+        return info.remainingBudget
     }
 
     private var remainingPercentage: Double? {
@@ -165,8 +165,8 @@ struct BudgetCard: View {
     }
 
     private var fallbackForecastText: String? {
-        guard let maxBudget = info.maxBudget else { return nil }
-        let remaining = Swift.max(maxBudget - info.spend, 0)
+        guard info.hasBudgetLimit else { return nil }
+        let remaining = info.remainingBudget
         if remaining <= 0 {
             return "You have reached your budget cap."
         }

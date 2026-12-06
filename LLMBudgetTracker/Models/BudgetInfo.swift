@@ -55,7 +55,7 @@ struct BudgetInfo: Codable {
 
     func usageText(_ mode: MenuBarDisplayMode, showRemaining: Bool) -> String {
         if mode == .percentage, let maxBudget, maxBudget > 0 {
-            let share = showRemaining ? max(maxBudget - spend, 0) / maxBudget : spend / maxBudget
+            let share = showRemaining ? remainingBudget / maxBudget : spend / maxBudget
             return String(format: "%.0f%%", share * 100)
         }
         return String(format: "$%.2f", showsRemaining(showRemaining) ? remainingBudget : spend)
