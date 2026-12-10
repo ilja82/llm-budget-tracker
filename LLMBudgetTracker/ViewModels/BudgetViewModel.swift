@@ -47,6 +47,8 @@ final class BudgetViewModel {
     private(set) var budgetInfo: BudgetInfo? {
         didSet { _safeSpendLine = nil }
     }
+    /// The team budget that all members spend from, set only when no personal limit exists.
+    private(set) var sharedTeamBudget: BudgetInfo?
     private(set) var spendLogs: [SpendLog] = [] {
         didSet { _dailySpend = nil; _safeSpendLine = nil }
     }
@@ -95,7 +97,10 @@ final class BudgetViewModel {
         case .invalidData:
             return "Invalid response data\nCheck your LiteLLM proxy."
         case .noBudget:
-            return "Used: \(menuBarText)\nNo budget limit configured."
+            guard let shared = BudgetInfo.sharedTeamBudgetText(sharedTeamBudget) else {
+                return "Used: \(menuBarText)\nNo budget limit configured."
+            }
+            return "Used: \(menuBarText)\nNo personal limit.\n\(shared)"
         case .unknownError:
             return "Unknown error\nTry refreshing."
         default:
@@ -225,6 +230,7 @@ final class BudgetViewModel {
         }
         guard !endpointURL.isEmpty else {
             budgetInfo = nil
+            sharedTeamBudget = nil
             spendLogs = []
             dailyActivity = []
             pacingInfo = nil
@@ -234,6 +240,7 @@ final class BudgetViewModel {
         }
         guard let apiKey = try? KeychainService.load(), !apiKey.isEmpty else {
             budgetInfo = nil
+            sharedTeamBudget = nil
             spendLogs = []
             dailyActivity = []
             pacingInfo = nil
@@ -296,6 +303,7 @@ final class BudgetViewModel {
             extractedFields: budgetInfoFields(info)
         )
         budgetInfo = info
+        sharedTeamBudget = result.sharedTeamBudget
         if dailyActivityEnabled {
             await fetchLogs(apiKey: apiKey, info: info)
         } else {
@@ -407,6 +415,7 @@ final class BudgetViewModel {
             userEmail: "dev@test.local"
         )
         budgetInfo = fakeBudgetInfo
+        sharedTeamBudget = nil
         if dailyActivityEnabled {
             let billingStart = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
             let actualDaysPassed = max(1, (calendar.dateComponents([.day], from: billingStart, to: now).day ?? 0) + 1)

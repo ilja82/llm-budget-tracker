@@ -111,3 +111,15 @@ struct BudgetInfo: Codable {
         temporaryIncrease = nil
     }
 }
+
+extension BudgetInfo {
+    /// The line for a caller without a personal limit, or nil when the team budget has no limit.
+    static func sharedTeamBudgetText(_ team: BudgetInfo?) -> String? {
+        guard let team, let maxBudget = team.maxBudget else { return nil }
+        return String(
+            format: "Shared team budget: $%.2f of $%.2f left. Requests stop when it runs out.",
+            team.remainingBudget,
+            maxBudget
+        )
+    }
+}

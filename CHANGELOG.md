@@ -7,8 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Highlights
 
-- The effective budget limit is now resolved across key, team member, team and user levels; the level with the least
-  remaining budget wins.
+- The effective budget limit is now resolved across key, team member and user levels; the level with the least
+  remaining budget wins. Without a personal limit, the shared team budget that is left is shown.
 - Usage is shown even when no budget limit is configured.
 - New "This week" and "Last week" ranges in the per-model spend breakdown.
 - New "Quit App" button in the popover.
@@ -37,10 +37,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **"This week" and "Last week"** ranges in the per-model spend breakdown. Weeks always run Monday to Sunday,
   independent of your locale; "Last week" is the previous calendar week.
 - **Budget limits from all levels:** besides the user (`/v2/user/info`) and team-member (`/team/{id}/members/me`)
-  budgets, the app now also considers the key's own budget and its `budget_limits` windows (`/key/info`), the team
-  budget and the team's default member budget (`/team/info`). If several limits are set, the one with the least
-  remaining budget is used, together with the spend, reset time and duration of that level. For keys that belong to a
-  team, the user limit is skipped, like LiteLLM does by default.
+  budgets, the app now also considers the key's own budget and its `budget_limits` windows (`/key/info`) and the
+  team's default member budget (`/team/info`). If several limits are set, the one with the least remaining budget is
+  used, together with the spend, reset time and duration of that level. For keys that belong to a team, the user limit
+  is skipped, like LiteLLM does by default. The team budget is never shown as your own budget.
+- **Shared team budget:** if your key belongs to a team and you have no personal limit, the popover and the menu bar
+  tooltip show "No personal limit. Shared team budget: $X of $Y left." LiteLLM stops your requests when the whole
+  team has used up the team budget.
 - **Keep the saved API key:** if an API key is already stored, you can change only the proxy URL and leave the API key
   field empty. "Test Connection" then uses the saved key, and "Save" keeps it unchanged. A hint below the field
   explains this.
@@ -137,7 +140,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`KeyInfoDetails`** now also decodes `user_id`, `spend`, `max_budget`, `budget_duration` and `budget_reset_at`
   (leniently, so an unexpected shape never hides the team attachment). `KeyInfoFetch` exposes `details` instead of
   `teamId`; `teamId` remains as a computed property.
-- **`BudgetFetchResult`** has a new `limitSources` field.
+- **`BudgetFetchResult`** has new `limitSources` and `sharedTeamBudget` fields. `sharedTeamBudget` is the team
+  budget with a cap, set only when no personal limit exists.
 - **`BudgetInfo`** gained `hasBudgetLimit`, `canLoadDailyActivity` and `withUserId(_:)`.
 - **`BudgetViewModel`:** `.noBudget` is now set after a regular load (budget info and daily activity are kept)
   instead of clearing the data; pacing stays `nil` without a limit. `StatsView` renders `.noBudget` like `.loaded`.

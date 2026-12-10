@@ -201,6 +201,53 @@ final class BudgetUsageTests: XCTestCase {
         XCTAssertFalse(result.info.hasBudgetLimit)
         XCTAssertEqual(result.info.spend, 12.5)
         XCTAssertEqual(result.info.userId, "fixture-user")
+        XCTAssertEqual(result.sharedTeamBudget?.spend, 9)
+        XCTAssertEqual(result.sharedTeamBudget?.maxBudget, 25)
+    }
+
+    func testSharedTeamBudgetIsNotReportedWithPersonalLimit() async throws {
+        let result = try await fetch(scenario: "team-shared")
+
+        XCTAssertEqual(result.info.maxBudget, 100)
+        XCTAssertNil(result.sharedTeamBudget)
+    }
+
+    func testSharedTeamBudgetIsNotReportedWhenTheTeamHasNoLimit() async throws {
+        let result = try await fetch(scenario: "no-team-budget")
+
+        XCTAssertNil(result.info.maxBudget)
+        XCTAssertNil(result.sharedTeamBudget)
+    }
+
+    func testSharedTeamBudgetTextShowsWhatIsLeftOfTheTeamBudget() {
+        let team = BudgetInfo(
+            userId: "", spend: 441, maxBudget: 10_000, budgetDuration: nil, budgetResetAt: nil, userEmail: nil
+        )
+
+        XCTAssertEqual(
+            BudgetInfo.sharedTeamBudgetText(team),
+            "Shared team budget: $9559.00 of $10000.00 left. Requests stop when it runs out."
+        )
+    }
+
+    func testSharedTeamBudgetTextShowsZeroWhenTheTeamBudgetIsUsedUp() {
+        let team = BudgetInfo(
+            userId: "", spend: 10_250, maxBudget: 10_000, budgetDuration: nil, budgetResetAt: nil, userEmail: nil
+        )
+
+        XCTAssertEqual(
+            BudgetInfo.sharedTeamBudgetText(team),
+            "Shared team budget: $0.00 of $10000.00 left. Requests stop when it runs out."
+        )
+    }
+
+    func testSharedTeamBudgetTextIsNilWithoutTeamLimit() {
+        let team = BudgetInfo(
+            userId: "", spend: 441, maxBudget: nil, budgetDuration: nil, budgetResetAt: nil, userEmail: nil
+        )
+
+        XCTAssertNil(BudgetInfo.sharedTeamBudgetText(team))
+        XCTAssertNil(BudgetInfo.sharedTeamBudgetText(nil))
     }
 
     func testTeamMemberBudgetWinsOverHigherTeamAndUserBudgets() async throws {

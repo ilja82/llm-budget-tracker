@@ -78,6 +78,7 @@ struct StatsView: View {
         BudgetCard(
             info: info,
             pacing: viewModel.pacingInfo,
+            sharedTeamBudget: viewModel.sharedTeamBudget,
             showsRemaining: info.popoverShowsRemaining(menuShowsRemaining: viewModel.showRemaining)
         )
     }
@@ -126,6 +127,7 @@ struct StatsView: View {
 struct BudgetCard: View {
     let info: BudgetInfo
     let pacing: PacingInfo?
+    var sharedTeamBudget: BudgetInfo?
     var showsRemaining = true
 
     private var statusColor: Color {
@@ -214,6 +216,11 @@ struct BudgetCard: View {
                 ActionInsightCard(pacing: pacing, color: statusColor)
             } else if let forecastText = fallbackForecastText {
                 Text(forecastText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let shared = BudgetInfo.sharedTeamBudgetText(sharedTeamBudget) {
+                Text("No personal limit. \(shared)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

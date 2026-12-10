@@ -10,11 +10,13 @@ final class TeamSourceTransportTests: XCTestCase {
         XCTAssertTrue(result.limitSources.contains("/team/info: unavailable"), result.limitSources)
     }
 
-    func testMemberTimeoutKeepsTheTeamBudget() async throws {
+    func testMemberTimeoutKeepsTheSharedTeamBudget() async throws {
         let result = try await makeAPI().fetchResolvedBudgetInfo(baseURL: "https://member-down.invalid", apiKey: "fixture-key")
 
-        XCTAssertEqual(result.endpoint, "/team/info")
-        XCTAssertEqual(result.info.maxBudget, 80)
+        XCTAssertEqual(result.endpoint, "/v2/user/info")
+        XCTAssertNil(result.info.maxBudget)
+        XCTAssertEqual(result.sharedTeamBudget?.maxBudget, 80)
+        XCTAssertEqual(result.sharedTeamBudget?.spend, 9)
         XCTAssertTrue(
             result.limitSources.contains("/team/team-fixture/members/me: unavailable"), result.limitSources
         )
