@@ -67,7 +67,8 @@ actor APIService {
     /// (GET /team/{id}/members/me, or the team's default member budget) and, for keys without
     /// a team, the user (GET /v2/user/info). The personal level with the least remaining budget
     /// is reported. The shared team budget (GET /team/info) is never reported as the budget.
-    /// Without any personal limit, the user-level spend is reported.
+    /// Without any personal limit, the user-level spend is reported, and the team budget with a
+    /// limit is returned as `sharedTeamBudget`.
     func fetchResolvedBudgetInfo(baseURL: String, apiKey: String) async throws -> BudgetFetchResult {
         let keyInfo = try await fetchKeyInfo(baseURL: baseURL, apiKey: apiKey)
         let teamId = keyInfo.teamId.flatMap { $0.isEmpty ? nil : $0 }
@@ -101,7 +102,7 @@ actor APIService {
                 .compactMap { $0 }.first { !$0.isEmpty } ?? ""
             return BudgetFetchResult(
                 info: chosen.info.withUserId(userId), rawJSON: chosen.rawJSON, statusCode: chosen.statusCode,
-                endpoint: chosen.endpoint, keyInfo: keyInfo, limitSources: summary
+                endpoint: chosen.endpoint, keyInfo: keyInfo, limitSources: summary, sharedTeamBudget: nil
             )
         }
         let user: BudgetCandidate
@@ -115,7 +116,7 @@ actor APIService {
         return BudgetFetchResult(
             info: teamId == nil ? user.info : user.info.withoutBudgetLimit(),
             rawJSON: user.rawJSON, statusCode: user.statusCode,
-            endpoint: user.endpoint, keyInfo: keyInfo, limitSources: summary
+            endpoint: user.endpoint, keyInfo: keyInfo, limitSources: summary, sharedTeamBudget: team?.info
         )
     }
 
@@ -389,6 +390,7 @@ private struct BudgetCandidate {
 
 /// Resolved budget plus the endpoint it was read from (for request logging).
 /// `limitSources` lists every limit that was found, e.g. "/key/info: $7.00 of $25.00, /team/info: $9.00 of $80.00".
+/// `sharedTeamBudget` is the team budget that all members spend from, set only when no personal limit exists.
 struct BudgetFetchResult: Sendable {
     let info: BudgetInfo
     let rawJSON: String
@@ -396,6 +398,7 @@ struct BudgetFetchResult: Sendable {
     let endpoint: String
     let keyInfo: KeyInfoFetch
     let limitSources: String
+    let sharedTeamBudget: BudgetInfo?
 }
 
 /// A decoded response plus the sanitized raw body and status for the request log.
