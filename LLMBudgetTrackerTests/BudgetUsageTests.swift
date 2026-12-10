@@ -117,7 +117,6 @@ final class BudgetUsageTests: XCTestCase {
         XCTAssertEqual(result.endpoint, "/team/team-fixture/members/me")
         XCTAssertEqual(result.info.maxBudget, 99)
         XCTAssertEqual(result.info.budgetResetAt, Date(timeIntervalSince1970: 1_796_083_200))
-        XCTAssertNil(result.teamBudget)
     }
 
     func testUnreadableMemberResetDateKeepsTheMemberBudget() async throws {
@@ -194,12 +193,13 @@ final class BudgetUsageTests: XCTestCase {
         XCTAssertEqual(result.info.spend, 12.5)
     }
 
-    func testTeamBudgetIsUsedWhenItIsTheLowestLimit() async throws {
+    func testTeamBudgetIsNeverShownWithoutPersonalLimit() async throws {
         let result = try await fetch(scenario: "team-lowest")
 
-        XCTAssertEqual(result.endpoint, "/team/info")
-        XCTAssertEqual(result.info.maxBudget, 25)
-        XCTAssertEqual(result.info.spend, 9)
+        XCTAssertEqual(result.endpoint, "/v2/user/info")
+        XCTAssertNil(result.info.maxBudget)
+        XCTAssertFalse(result.info.hasBudgetLimit)
+        XCTAssertEqual(result.info.spend, 12.5)
         XCTAssertEqual(result.info.userId, "fixture-user")
     }
 
@@ -208,7 +208,6 @@ final class BudgetUsageTests: XCTestCase {
 
         XCTAssertEqual(result.endpoint, "/team/team-fixture/members/me")
         XCTAssertEqual(result.info.maxBudget, 25)
-        XCTAssertNil(result.teamBudget)
     }
 
     func testMemberBudgetIsShownWhenTheTeamHasLessRemaining() async throws {
@@ -217,9 +216,6 @@ final class BudgetUsageTests: XCTestCase {
         XCTAssertEqual(result.endpoint, "/team/team-fixture/members/me")
         XCTAssertEqual(result.info.spend, 20)
         XCTAssertEqual(result.info.maxBudget, 100)
-        XCTAssertEqual(result.teamBudget?.spend, 950)
-        XCTAssertEqual(result.teamBudget?.maxBudget, 1000)
-        XCTAssertEqual(result.teamBudget?.remainingBudget, 50)
         XCTAssertTrue(result.limitSources.contains("/team/info: $950.00 of $1000.00"))
     }
 
@@ -228,14 +224,6 @@ final class BudgetUsageTests: XCTestCase {
 
         XCTAssertEqual(result.endpoint, "/key/info")
         XCTAssertEqual(result.info.maxBudget, 50)
-        XCTAssertEqual(result.teamBudget?.remainingBudget, 16)
-    }
-
-    func testTeamBudgetWithoutPersonalLimitHasNoTeamWarning() async throws {
-        let result = try await fetch(scenario: "team-lowest")
-
-        XCTAssertEqual(result.endpoint, "/team/info")
-        XCTAssertNil(result.teamBudget)
     }
 
     func testEqualLimitsPreferTheMoreSpecificSource() async throws {

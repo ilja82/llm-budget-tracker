@@ -66,9 +66,8 @@ actor APIService {
     /// (GET /key/info, including its `budget_limits` windows), the team member
     /// (GET /team/{id}/members/me, or the team's default member budget) and, for keys without
     /// a team, the user (GET /v2/user/info). The personal level with the least remaining budget
-    /// is reported. The shared team budget (GET /team/info) is reported only without a personal
-    /// limit; otherwise it is returned as `teamBudget` when less of it remains.
-    /// Without any limit, the user-level spend is reported.
+    /// is reported. The shared team budget (GET /team/info) is never reported as the budget.
+    /// Without any personal limit, the user-level spend is reported.
     func fetchResolvedBudgetInfo(baseURL: String, apiKey: String) async throws -> BudgetFetchResult {
         let keyInfo = try await fetchKeyInfo(baseURL: baseURL, apiKey: apiKey)
         let teamId = keyInfo.teamId.flatMap { $0.isEmpty ? nil : $0 }
@@ -97,15 +96,12 @@ actor APIService {
         }
         let summary = ((personal + [team].compactMap { $0 }).map(\.summary) + unavailable).joined(separator: ", ")
         let mostLimited = personal.min(by: { $0.info.remainingBudget < $1.info.remainingBudget })
-        if let chosen = mostLimited ?? team {
+        if let chosen = mostLimited {
             let userId = [chosen.info.userId, userCandidate?.info.userId, keyInfo.details?.userId]
                 .compactMap { $0 }.first { !$0.isEmpty } ?? ""
-            let teamBudget = team.map(\.info).flatMap {
-                $0.remainingBudget < chosen.info.remainingBudget ? $0 : nil
-            }
             return BudgetFetchResult(
                 info: chosen.info.withUserId(userId), rawJSON: chosen.rawJSON, statusCode: chosen.statusCode,
-                endpoint: chosen.endpoint, keyInfo: keyInfo, limitSources: summary, teamBudget: teamBudget
+                endpoint: chosen.endpoint, keyInfo: keyInfo, limitSources: summary
             )
         }
         let user: BudgetCandidate
@@ -119,7 +115,7 @@ actor APIService {
         return BudgetFetchResult(
             info: teamId == nil ? user.info : user.info.withoutBudgetLimit(),
             rawJSON: user.rawJSON, statusCode: user.statusCode,
-            endpoint: user.endpoint, keyInfo: keyInfo, limitSources: summary, teamBudget: nil
+            endpoint: user.endpoint, keyInfo: keyInfo, limitSources: summary
         )
     }
 
@@ -393,7 +389,6 @@ private struct BudgetCandidate {
 
 /// Resolved budget plus the endpoint it was read from (for request logging).
 /// `limitSources` lists every limit that was found, e.g. "/key/info: $7.00 of $25.00, /team/info: $9.00 of $80.00".
-/// `teamBudget` is the shared team budget when it has less remaining than `info`; LiteLLM also blocks on it.
 struct BudgetFetchResult: Sendable {
     let info: BudgetInfo
     let rawJSON: String
@@ -401,7 +396,6 @@ struct BudgetFetchResult: Sendable {
     let endpoint: String
     let keyInfo: KeyInfoFetch
     let limitSources: String
-    let teamBudget: BudgetInfo?
 }
 
 /// A decoded response plus the sanitized raw body and status for the request log.
